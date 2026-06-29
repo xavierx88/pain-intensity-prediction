@@ -90,6 +90,13 @@ $env:PYTHONPATH = "src"
 python -m pain_intensity_prediction.cli manifest data/raw/biovid_manifest.csv --output reports/biovid
 ```
 
+## License
+
+This project is licensed under the
+[PolyForm Noncommercial License 1.0.0](https://polyformproject.org/licenses/noncommercial/1.0.0).
+Commercial use is not permitted without separate written permission from the
+copyright holder.
+
 ## Research Context
 
 The original capstone study evaluated pain intensity prediction using
