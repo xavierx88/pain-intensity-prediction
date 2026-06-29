@@ -55,9 +55,10 @@ When scikit-learn is installed, the pipeline also benchmarks:
 The original report described 114 extracted features, forward selection,
 backward selection, PCA, attempted ABC analysis, and a final selected feature
 set of 27 predictors without age/gender or 31 predictors with age/gender.
-Gradient Boosting was identified as the strongest conventional classifier, with
-low overall accuracy motivating deeper representation learning and stronger
-real-world validation as future work.
+Gradient Boosting on the 27-feature backward-selected set was identified as the
+main conventional classifier, with 30.33% validation accuracy and a 0.3080 F1
+score. Low overall accuracy motivated deeper representation learning and
+stronger real-world validation as future work.
 
 This repository preserves the same engineering structure and makes it runnable
 without redistributing restricted data.

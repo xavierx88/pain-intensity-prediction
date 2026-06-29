@@ -17,6 +17,8 @@ demo that follows the same processing shape as the original work.
 - Feature extraction for time-domain, frequency-domain, ECG rhythm, EDA
   response, EMG activity, and Haar-style wavelet energy features.
 - Training-split feature ranking and top-31 selected-feature benchmark path.
+- Reference artefacts for the original 27-feature backward-selected report
+  result.
 - Native baseline classifiers that run with only NumPy and pandas.
 - Optional scikit-learn benchmark models for fuller comparisons.
 - Manifest-based loader for restricted local BioVid-style signal files.
@@ -98,11 +100,14 @@ selection down to 27-31 predictors, and comparison of KNN, Decision Tree,
 Bagging, Random Forest, AdaBoost, Gradient Boosting, Naive Bayes, and SVM
 classifiers.
 
-Gradient Boosting was the strongest conventional classifier in the report, but
-the overall accuracy remained limited. The project therefore frames conventional
-feature-based modelling as a baseline and motivates future work on stronger
-time-series representation learning, better feature selection, and deployment
-robustness for wearable physiological monitoring.
+The report selected Gradient Boosting on the 27-feature backward-selected set as
+the main conventional model, with 30.33% validation accuracy and a 0.3080 F1
+score. The overall accuracy remained limited, so this project frames
+conventional feature-based modelling as a baseline and motivates future work on
+stronger time-series representation learning, better feature selection, and
+deployment robustness for wearable physiological monitoring. See
+`docs/original_report_alignment.md` for the source-aligned feature and metrics
+summary.
 
 ## Important Notes
 
