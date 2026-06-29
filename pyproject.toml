@@ -1,0 +1,32 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pain-intensity-prediction"
+version = "0.1.0"
+description = "Reproducible pipeline for pain intensity prediction from ECG, EDA, and EMG physiological signals."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [
+  { name = "Xavier Tuo Xu" }
+]
+dependencies = [
+  "numpy>=1.24",
+  "pandas>=2.0"
+]
+
+[project.optional-dependencies]
+full = [
+  "scikit-learn>=1.4"
+]
+dev = [
+  "pytest>=8.0"
+]
+
+[project.scripts]
+pain-intensity = "pain_intensity_prediction.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
