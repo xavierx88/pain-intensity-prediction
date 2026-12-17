@@ -1,0 +1,56 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.10", "3.11", "3.12"]
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+
+      - name: Install base dependencies (numpy + pandas only path)
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install -e .
+
+      - name: Run tests without scikit-learn installed
+        run: python -m unittest discover -s tests -v
+
+      - name: Install optional benchmark dependencies
+        run: pip install -r requirements-full.txt
+
+      - name: Run tests with scikit-learn installed
+        run: python -m unittest discover -s tests -v
+
+      - name: Run synthetic demo end to end
+        run: python scripts/run_demo.py --output reports/demo
+
+      - name: Verify demo artefacts were written
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+
+          summary_path = Path("reports/demo/demo_summary.json")
+          assert summary_path.exists(), f"missing {summary_path}"
+          summary = json.loads(summary_path.read_text(encoding="utf-8"))
+          for key in ("features_path", "feature_ranking_path", "metrics_path"):
+              assert Path(summary[key]).exists(), f"missing artefact for {key}"
+          print("demo artefacts OK:", summary["best_model"], summary["best_test_macro_f1"])
+          PY
