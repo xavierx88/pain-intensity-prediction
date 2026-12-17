@@ -17,6 +17,8 @@ demo that follows the same processing shape as the original work.
 - Feature extraction for time-domain, frequency-domain, ECG rhythm, EDA
   response, EMG activity, and Haar-style wavelet energy features.
 - Training-split feature ranking and top-31 selected-feature benchmark path.
+- Three evaluation regimes per model: stratified holdout, stratified k-fold, and
+  leave-one-subject-out, with the optimism gap between them reported explicitly.
 - Reference artefacts for the original 27-feature backward-selected report
   result.
 - Native baseline classifiers that run with only NumPy and pandas.
@@ -64,6 +66,24 @@ The demo writes:
 - `reports/demo/demo_feature_ranking.csv`
 - `reports/demo/demo_metrics.csv`
 - `reports/demo/demo_summary.json`
+
+## Evaluation Regimes
+
+Every model is scored three ways, and the metrics table carries all three:
+
+| Columns | Split | Interpretation |
+| --- | --- | --- |
+| `test_*` | Stratified holdout | Reproduces the original capstone protocol |
+| `cv_*` | Stratified k-fold | Same protocol, less split variance |
+| `loso_*` | Leave-one-subject-out | Generalisation to an unseen participant |
+
+Because BioVid records several trials per participant, a random split puts same-
+subject trials in both train and test, and physiological signals carry a strong
+per-person fingerprint. The LOSO columns are therefore the headline numbers; the
+`optimism_gap_macro_f1` field in `summary.json` reports how much the leaky protocol
+flattered the top model. See
+[docs/evaluation_protocol.md](docs/evaluation_protocol.md) for the full reasoning
+and for what the synthetic demo can and cannot show.
 
 ## Working With Restricted Data
 

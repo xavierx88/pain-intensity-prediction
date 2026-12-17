@@ -239,37 +239,80 @@ def _stratified_folds(
     *,
     n_folds: int,
     random_state: int,
-) -> list[np.ndarray]:
+) -> list[tuple[np.ndarray, np.ndarray]]:
     rng = np.random.default_rng(random_state)
-    folds = [list() for _ in range(n_folds)]
+    test_folds = [list() for _ in range(n_folds)]
     for label in np.unique(y):
         indices = np.where(y == label)[0]
         rng.shuffle(indices)
         for offset, index in enumerate(indices):
-            folds[offset % n_folds].append(int(index))
-    return [np.asarray(sorted(fold), dtype=int) for fold in folds if fold]
+            test_folds[offset % n_folds].append(int(index))
+
+    all_indices = np.arange(y.size)
+    folds = []
+    for fold in test_folds:
+        if not fold:
+            continue
+        test = np.asarray(sorted(fold), dtype=int)
+        folds.append((np.setdiff1d(all_indices, test), test))
+    return folds
 
 
-def _cross_validate(
+def leave_one_subject_out_indices(
+    subject_ids: np.ndarray,
+) -> list[tuple[np.ndarray, np.ndarray]]:
+    """Return one (train, test) index pair per subject.
+
+    Each held-out trial comes from a participant never seen during training, which
+    is the property the original random cross-validation lacked.
+    """
+
+    all_indices = np.arange(subject_ids.size)
+    folds = []
+    for subject in np.unique(subject_ids):
+        test = all_indices[subject_ids == subject]
+        train = all_indices[subject_ids != subject]
+        if train.size and test.size:
+            folds.append((train, test))
+    return folds
+
+
+def _evaluate_folds(
     spec: ModelSpec,
     X: np.ndarray,
     y: np.ndarray,
+    folds: list[tuple[np.ndarray, np.ndarray]],
     *,
-    n_folds: int,
-    random_state: int,
+    pooled: bool,
 ) -> tuple[float, float]:
-    folds = _stratified_folds(y, n_folds=n_folds, random_state=random_state)
+    """Score a model over pre-computed folds.
+
+    ``pooled=True`` scores the concatenation of every held-out prediction, which is
+    the convention for subject-independent evaluation: averaging per-fold scores
+    would let a single subject's handful of trials dominate the result.
+    """
+
     accuracies = []
     f1_scores = []
-    all_indices = np.arange(y.size)
-    for fold in folds:
-        train = np.setdiff1d(all_indices, fold)
-        if train.size == 0 or fold.size == 0:
-            continue
-        X_train, X_test = _standardize(X[train], X[fold])
+    held_out_true = []
+    held_out_pred = []
+
+    for train, test in folds:
+        X_train, X_test = _standardize(X[train], X[test])
         y_pred = _fit_predict(spec, X_train, y[train], X_test)
-        accuracies.append(_accuracy(y[fold], y_pred))
-        f1_scores.append(_macro_f1(y[fold], y_pred))
+        if pooled:
+            held_out_true.append(y[test])
+            held_out_pred.append(y_pred)
+        else:
+            accuracies.append(_accuracy(y[test], y_pred))
+            f1_scores.append(_macro_f1(y[test], y_pred))
+
+    if pooled:
+        if not held_out_true:
+            return 0.0, 0.0
+        y_true = np.concatenate(held_out_true)
+        y_all = np.concatenate(held_out_pred)
+        return _accuracy(y_true, y_all), _macro_f1(y_true, y_all)
 
     if not accuracies:
         return 0.0, 0.0
@@ -284,8 +327,15 @@ def evaluate_models(
     random_state: int = 42,
     test_size: float = 0.30,
     cv_folds: int = 5,
+    subject_col: str | None = "subject_id",
 ) -> pd.DataFrame:
-    """Evaluate available classifiers and return a metrics table."""
+    """Evaluate available classifiers and return a metrics table.
+
+    Three evaluation regimes are reported side by side: a single stratified holdout,
+    stratified k-fold, and leave-one-subject-out. The LOSO columns are the
+    generalisation estimate; the others are optimistic because held-out trials share
+    a participant with the training data.
+    """
 
     X, y, feature_columns = _prepare_feature_matrix(
         feature_table,
@@ -305,20 +355,24 @@ def evaluate_models(
     _, class_counts = np.unique(y, return_counts=True)
     usable_folds = int(min(cv_folds, class_counts.min()))
     usable_folds = max(2, usable_folds) if class_counts.min() >= 2 else 0
+    cv_splits = (
+        _stratified_folds(y, n_folds=usable_folds, random_state=random_state)
+        if usable_folds >= 2
+        else []
+    )
+
+    loo_splits: list[tuple[np.ndarray, np.ndarray]] = []
+    n_loo_subjects = 0
+    if subject_col is not None and subject_col in feature_table.columns:
+        subjects = feature_table[subject_col].to_numpy()
+        loo_splits = leave_one_subject_out_indices(subjects)
+        n_loo_subjects = len(loo_splits)
 
     rows = []
     for spec in specs:
         y_pred = _fit_predict(spec, X_train, y_train, X_test)
-        if usable_folds >= 2:
-            cv_accuracy, cv_macro_f1 = _cross_validate(
-                spec,
-                X,
-                y,
-                n_folds=usable_folds,
-                random_state=random_state,
-            )
-        else:
-            cv_accuracy, cv_macro_f1 = 0.0, 0.0
+        cv_accuracy, cv_macro_f1 = _evaluate_folds(spec, X, y, cv_splits, pooled=False)
+        loo_accuracy, loo_macro_f1 = _evaluate_folds(spec, X, y, loo_splits, pooled=True)
 
         rows.append(
             {
@@ -329,11 +383,14 @@ def evaluate_models(
                 "test_macro_f1": round(_macro_f1(y_test, y_pred), 4),
                 "cv_accuracy": round(cv_accuracy, 4),
                 "cv_macro_f1": round(cv_macro_f1, 4),
+                "loso_accuracy": round(loo_accuracy, 4),
+                "loso_macro_f1": round(loo_macro_f1, 4),
+                "loso_folds": n_loo_subjects,
             }
         )
 
     return (
         pd.DataFrame(rows)
-        .sort_values(["test_macro_f1", "test_accuracy"], ascending=False)
+        .sort_values(["loso_macro_f1", "test_macro_f1"], ascending=False)
         .reset_index(drop=True)
     )

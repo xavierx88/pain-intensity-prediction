@@ -26,6 +26,8 @@ def _benchmark_feature_sets(
     )
     full_metrics.insert(0, "feature_set", "all_features")
 
+    # Rank on a stratified subset so the selected set is not chosen from the full
+    # table; the LOSO benchmark in evaluate_models still scores out-of-subject.
     train_idx, _ = stratified_train_test_indices(
         features["pain_level"].to_numpy(),
         random_state=random_state,
@@ -74,10 +76,18 @@ def _write_outputs(
     summary = {
         "source": source,
         "n_trials": int(features.shape[0]),
+        "n_subjects": int(features["subject_id"].nunique())
+        if "subject_id" in features.columns
+        else None,
         "n_features": int(best["n_features"]),
         "best_model": str(best["model"]),
+        "best_loso_accuracy": float(best["loso_accuracy"]),
+        "best_loso_macro_f1": float(best["loso_macro_f1"]),
         "best_test_accuracy": float(best["test_accuracy"]),
         "best_test_macro_f1": float(best["test_macro_f1"]),
+        "optimism_gap_macro_f1": round(
+            float(best["test_macro_f1"]) - float(best["loso_macro_f1"]), 4
+        ),
         "features_path": str(features_path),
         "feature_ranking_path": str(ranking_path),
         "metrics_path": str(metrics_path),

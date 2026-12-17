@@ -13,9 +13,39 @@ signals using a reproducible feature-based machine learning pipeline.
 4. Build a trial-level feature table.
 5. Rank numeric features on the training split with a one-way F-statistic filter.
 6. Compare all-feature and top-31 selected-feature model runs.
-7. Split data with class stratification.
+7. Evaluate under three regimes: a single stratified holdout, stratified k-fold,
+   and leave-one-subject-out.
 8. Benchmark baseline and conventional classifiers.
 9. Save feature tables, ranking tables, metrics, and experiment summaries.
+
+## Evaluation Regimes
+
+`evaluate_models` reports three numbers per model rather than one, because they
+answer different questions:
+
+| Columns | Split | What it measures |
+|---|---|---|
+| `test_accuracy`, `test_macro_f1` | Single stratified holdout | Reproducibility of one fixed split |
+| `cv_accuracy`, `cv_macro_f1` | Stratified k-fold, averaged per fold | Variance reduction over the same leaky regime |
+| `loso_accuracy`, `loso_macro_f1` | Leave-one-subject-out, pooled | **Generalisation to an unseen participant** |
+
+The first two are optimistic whenever repeated trials come from the same
+participant: a held-out trial usually has a same-subject twin in training, and
+per-participant offsets in ECG heart rate, EDA tonic level, and EMG amplitude are
+large enough to identify the twin. LOSO removes that shortcut by construction.
+
+LOSO scores the **pooled** set of held-out predictions rather than averaging
+per-fold scores. With one subject per fold, a fold holds only a handful of trials,
+so per-fold macro-F1 is dominated by whether that subject happened to contain every
+class. Pooling gives every trial equal weight.
+
+`summary.json` additionally reports `optimism_gap_macro_f1`, the difference between
+the leaky holdout and the subject-independent score for the top-ranked model. Rows
+are sorted by `loso_macro_f1` first, so the headline model is the one that transfers,
+not the one that memorised the participants.
+
+See [evaluation_protocol.md](./evaluation_protocol.md) for the reasoning and the
+limits of the synthetic demo.
 
 ## Feature Families
 
